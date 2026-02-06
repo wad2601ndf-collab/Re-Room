@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RE-ROOM | Marketplace</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .card-shadow { box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.05); }
+        .input-style { border: 1px solid #e5e7eb; padding: 14px; border-radius: 16px; font-size: 14px; outline: none; width: 100%; transition: all 0.2s; }
+        .input-style:focus { border-color: #9333ea; box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.1); }
+        .tab-btn { padding: 12px 24px; font-weight: 800; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; cursor: pointer; border-bottom: 3px solid transparent; }
+        .tab-active { border-bottom: 3px solid #9333ea; color: #9333ea; }
+        .hidden { display: none; }
+        
+        .chat-container { display: flex; flex-direction: column; height: 450px; overflow-y: auto; padding: 20px; background: #ffffff; border-radius: 24px; scroll-behavior: smooth; }
+        .ai-bubble, .bubble-them { background: #f3f4f6; border: 1px solid #e5e7eb; border-radius: 20px; padding: 12px 18px; margin-bottom: 12px; max-width: 85%; font-size: 13px; align-self: flex-start; line-height: 1.5; }
+        .user-bubble, .bubble-me { background: black; color: white; border-radius: 20px; padding: 12px 18px; margin-bottom: 12px; align-self: flex-end; max-width: 85%; font-size: 13px; line-height: 1.5; }
+        
+        .chat-img { width: 100%; height: 180px; object-fit: cover; border-radius: 16px; margin: 10px 0; border: 1px solid #e5e7eb; display: block; }
+
+        .delete-btn { position: absolute; top: 10px; right: 10px; background: #fee2e2; color: #ef4444; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; opacity: 0; transition: 0.2s; cursor: pointer; }
+        .group:hover .delete-btn { opacity: 1; }
+    </style>
+</head>
+<body class="bg-[#F9FAFB] min-h-screen">
+
+    <div id="auth-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+        <div class="bg-white p-8 rounded-[2.5rem] max-w-sm w-full shadow-2xl">
+            <h2 id="auth-title" class="text-3xl font-black italic uppercase mb-2 text-center tracking-tighter">Member Access</h2>
+            <p id="auth-subtitle" class="text-center text-[10px] uppercase font-bold text-gray-400 mb-6">Enter your credentials to enter</p>
+            
+            <div class="space-y-4">
+                <input id="auth-username" type="text" placeholder="Username (Required for Sign Up)" class="input-style">
+                <input id="auth-email" type="email" placeholder="Email Address" class="input-style">
+                <input id="auth-pass" type="password" placeholder="Password" class="input-style">
+                
+                <button id="login-btn" class="w-full bg-[#9333ea] text-white p-4 rounded-2xl font-black uppercase text-xs hover:bg-black transition-all">Sign In / Register</button>
+            </div>
+        </div>
+    </div>
+
+    <nav class="p-6 bg-white border-b flex justify-between items-center sticky top-0 z-50">
+        <h1 class="text-2xl font-black italic tracking-tighter uppercase">RE—ROOM</h1>
+        <div id="user-info" class="hidden text-right">
+            <span id="user-display" class="text-[10px] font-black uppercase text-purple-600 block mb-1"></span>
+            <button onclick="logout()" class="text-[9px] font-bold text-gray-400 uppercase hover:text-red-500 transition-colors">Logout</button>
+        </div>
+    </nav>
+
+    <div class="flex justify-center bg-white border-b gap-4">
+        <div id="tab-browse" class="tab-btn tab-active" onclick="switchTab('browse')">Showroom</div>
+        <div id="tab-concierge" class="tab-btn" onclick="switchTab('concierge')">AI Concierge</div>
+        <div id="tab-rooms" class="tab-btn" onclick="switchTab('rooms')">Active Bids</div>
+        <div id="tab-sell" class="tab-btn" onclick="switchTab('sell')">List Item</div>
+    </div>
+
+    <main class="max-w-6xl mx-auto p-6">
+        <section id="view-browse">
+            <div id="showroom-grid" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+        </section>
+
+        <section id="view-rooms" class="hidden grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-white p-6 rounded-[2rem] border card-shadow h-[600px] overflow-y-auto">
+                <h3 class="font-black uppercase text-[10px] text-gray-400 mb-4">Your Negotiations</h3>
+                <div id="room-list" class="space-y-2"></div>
+            </div>
+            <div class="md:col-span-2 bg-white rounded-[2.5rem] border card-shadow flex flex-col overflow-hidden h-[600px]">
+                <div class="p-6 border-b flex justify-between items-center">
+                    <div id="chat-header" class="font-black uppercase italic text-sm text-purple-600">Select a room</div>
+                    <button id="clear-chat-btn" class="hidden text-[9px] font-black uppercase bg-red-50 text-red-500 px-3 py-2 rounded-lg hover:bg-red-500 hover:text-white transition-all">Clear History</button>
+                </div>
+                <div id="bid-chat-box" class="chat-container flex-1 bg-gray-50"></div>
+                <div class="p-4 border-t flex gap-2">
+                    <input id="bid-input" type="text" placeholder="Type your offer..." class="input-style flex-1">
+                    <button id="send-bid-btn" class="bg-black text-white px-8 rounded-xl font-black text-xs uppercase">Send</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="view-concierge" class="hidden max-w-3xl mx-auto">
+            <div class="bg-white p-2 rounded-[2.5rem] border card-shadow">
+                <div id="concierge-box" class="chat-container mb-4">
+                    <div class="ai-bubble">How can I help you style your space today? Click 'Start Bidding' on an item first, then I can negotiate for you here!</div>
+                </div>
+                <div class="p-4 flex gap-3">
+                    <input id="concierge-input" type="text" placeholder="e.g. 'Offer $50 for the lamp'..." class="input-style flex-1">
+                    <button id="ask-btn" class="bg-[#9333ea] text-white px-8 rounded-2xl font-black text-xs uppercase hover:bg-black transition-all">Ask AI</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="view-sell" class="hidden max-w-xl mx-auto bg-white p-10 rounded-[2.5rem] border card-shadow space-y-4">
+            <h2 class="text-xl font-black uppercase italic text-center">List New Item</h2>
+            <input id="p-name" type="text" placeholder="Product Name" class="input-style">
+            <input id="p-price" type="number" placeholder="Price ($)" class="input-style">
+            <textarea id="p-desc" placeholder="Item Description" class="input-style h-32 resize-none"></textarea>
+            <input id="p-img" type="text" placeholder="Image URL" class="input-style">
+            <button id="post-btn" class="w-full bg-black text-white p-5 rounded-2xl font-black uppercase text-xs tracking-widest hover:bg-purple-600 transition-all">Deploy</button>
+        </section>
+    </main>
+
+    <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getFirestore, collection, onSnapshot, query, addDoc, doc, setDoc, getDoc, deleteDoc, orderBy, serverTimestamp, getDocs, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    const firebaseConfig = { 
+        apiKey: "AIzaSyCupX0oMBs0AjSMEoTV0UQjmz4uEftylCo",
+        authDomain: "re-room-61746.firebaseapp.com",
+        projectId: "re-room-61746",
+        storageBucket: "re-room-61746.firebasestorage.app",
+        appId: "1:374435136029:web:ede3f9f273b61dbfaabcf4"
+    };
+    const GROQ_KEY = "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";
+    
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    let user = null;
+    let activeRoomId = null;
+    let activeRoomName = "";
+    let chatUnsubscribe = null;
+
+    // --- AUTHENTICATION ---
+    document.getElementById('login-btn').onclick = async () => {
+        const email = document.getElementById('auth-email').value;
+        const password = document.getElementById('auth-pass').value;
+        const username = document.getElementById('auth-username').value;
+        
+        if(!email || !password) return alert("Please fill in credentials.");
+
+        try {
+            await signInWithEmailAndPassword(auth, email, password);
+        } catch (error) {
+            if (error.code === 'auth/wrong-password') return alert("Incorrect password.");
+            if (error.code === 'auth/user-not-found' || error.code === 'auth/invalid-credential') {
+                if(!username) return alert("Account not found. Enter a Username to register!");
+                try {
+                    const newUser = await createUserWithEmailAndPassword(auth, email, password);
+                    await setDoc(doc(db, "users", newUser.user.uid), { 
+                        displayName: username, email: email, joined: serverTimestamp() 
+                    });
+                } catch (regError) { alert("Registration Error: " + regError.message); }
+            } else { alert("System Error: " + error.message); }
+        }
+    };
+
+    onAuthStateChanged(auth, async u => { 
+        if (u) { 
+            user = u; 
+            const userSnap = await getDocs(query(collection(db, "users"), where("__name__", "==", u.uid)));
+            document.getElementById('user-display').innerText = userSnap.empty ? u.email : userSnap.docs[0].data().displayName;
+            document.getElementById('auth-overlay').classList.add('hidden'); 
+            document.getElementById('user-info').classList.remove('hidden'); 
+            loadMarket(); 
+            loadMyRooms();
+        } else {
+            document.getElementById('auth-overlay').classList.remove('hidden');
+        }
+    });
+
+    window.logout = () => signOut(auth).then(() => location.reload());
+
+    // --- NAVIGATION ---
+    window.switchTab = (t) => {
+        ['browse', 'concierge', 'sell', 'rooms'].forEach(v => {
+            document.getElementById(`view-${v}`)?.classList.add('hidden');
+            document.getElementById(`tab-${v}`)?.classList.remove('tab-active');
+        });
+        document.getElementById(`view-${t}`).classList.remove('hidden');
+        document.getElementById(`tab-${t}`).classList.add('tab-active');
+    };
+
+    // --- SHOWROOM / MARKET ---
+    function loadMarket() {
+        onSnapshot(query(collection(db, "market_items"), orderBy("createdAt", "desc")), snap => {
+            const grid = document.getElementById('showroom-grid');
+            grid.innerHTML = '';
+            snap.forEach(d => {
+                const item = d.data();
+                const isOwner = user && item.seller === user.uid;
+                grid.innerHTML += `
+                    <div class="bg-white p-5 rounded-[2rem] border card-shadow flex flex-col relative group">
+                        ${isOwner ? `<div onclick="deleteItem('${d.id}')" class="delete-btn">✕</div>` : ''}
+                        <img src="${item.img}" class="w-full h-48 object-cover rounded-[1.8rem] mb-4">
+                        <h3 class="font-black text-xs uppercase">${item.name}</h3>
+                        <p class="text-purple-600 font-black mb-4">$${item.price}</p>
+                        ${isOwner ? '<span class="text-[9px] font-bold text-gray-300 uppercase text-center">Your Listing</span>' : 
+                        `<button onclick="quickBid('${d.id}', '${item.seller}', '${item.name}')" class="w-full bg-black text-white py-4 rounded-2xl text-[10px] font-black uppercase">Start Bidding</button>`}
+                    </div>`;
+            });
+        });
+    }
+
+    // --- NEGOTIATION LOGIC ---
+    window.quickBid = async (itemId, sellerId, itemName) => {
+        if (!user) return alert("Log in first!");
+        const roomId = [user.uid, sellerId, itemId].sort().join("_");
+        
+        // FIX: Check if room already exists to prevent duplicate greeting messages
+        const roomRef = doc(db, "rooms", roomId);
+        const roomSnap = await getDoc(roomRef);
+
+        await setDoc(roomRef, {
+            roomId, itemId, itemName,
+            participants: [user.uid, sellerId],
+            updatedAt: serverTimestamp()
+        }, { merge: true });
+        
+        // Only send the interest message if it's a brand new room
+        if (!roomSnap.exists()) {
+            await addDoc(collection(db, "messages"), { 
+                roomId: roomId, sender: user.uid, text: `I'm interested in the ${itemName}!`, sentAt: serverTimestamp() 
+            });
+        }
+        
+        switchTab('rooms');
+        openChat(roomId, itemName);
+    };
+
+    function loadMyRooms() {
+        if (!user) return;
+        const roomList = document.getElementById('room-list');
+        const q = query(
+            collection(db, "rooms"), 
+            where("participants", "array-contains", user.uid)
+        );
+        
+        onSnapshot(q, (snap) => {
+            roomList.innerHTML = '';
+            if (snap.empty) {
+                roomList.innerHTML = '<p class="text-[10px] text-center text-gray-400 uppercase font-bold p-4">No active negotiations</p>';
+                return;
+            }
+            const sortedRooms = snap.docs.map(d => d.data()).sort((a, b) => (b.updatedAt?.toMillis() || 0) - (a.updatedAt?.toMillis() || 0));
+            sortedRooms.forEach(room => {
+                roomList.innerHTML += `
+                    <div onclick="openChat('${room.roomId}', '${room.itemName}')" 
+                         class="p-4 bg-gray-50 rounded-2xl cursor-pointer hover:bg-purple-50 transition-all font-bold text-xs uppercase border border-transparent hover:border-purple-200 mb-2 flex justify-between items-center">
+                        <span>${room.itemName}</span>
+                        <span class="text-[8px] bg-purple-100 text-purple-500 px-2 py-1 rounded-full">Active</span>
+                    </div>`;
+            });
+        });
+    }
+
+    window.openChat = (roomId, name) => {
+        if (chatUnsubscribe) chatUnsubscribe();
+        activeRoomId = roomId; 
+        activeRoomName = name;
+        
+        document.getElementById('chat-header').innerText = `Negotiating: ${name}`;
+        const clearBtn = document.getElementById('clear-chat-btn');
+        clearBtn.classList.remove('hidden');
+        
+        const box = document.getElementById('bid-chat-box');
+        
+        chatUnsubscribe = onSnapshot(query(collection(db, "messages"), where("roomId", "==", roomId), orderBy("sentAt", "asc")), snap => {
+            box.innerHTML = '';
+            if(snap.empty) box.innerHTML = '<p class="text-[10px] text-center text-gray-400 uppercase font-bold p-4">No history found</p>';
+            snap.forEach(mSnap => {
+                const msg = mSnap.data();
+                const isMe = msg.sender === user.uid;
+                box.innerHTML += `<div class="${isMe ? 'bubble-me' : 'bubble-them'}">${msg.text}</div>`;
+            });
+            box.scrollTop = box.scrollHeight;
+        });
+
+        clearBtn.onclick = async () => {
+            if(!confirm(`Close negotiation and clear history for ${name}?`)) return;
+            try {
+                const batch = writeBatch(db);
+                const q = query(collection(db, "messages"), where("roomId", "==", roomId));
+                const msgs = await getDocs(q);
+                msgs.forEach(m => batch.delete(m.ref));
+                batch.delete(doc(db, "rooms", roomId));
+                await batch.commit();
+                
+                activeRoomId = null;
+                document.getElementById('chat-header').innerText = "Select a room";
+                box.innerHTML = '';
+                clearBtn.classList.add('hidden');
+            } catch (e) { 
+                console.error("Error clearing room:", e); 
+            }
+        };
+    };
+
+    document.getElementById('send-bid-btn').onclick = async () => {
+        const input = document.getElementById('bid-input');
+        if(!input.value || !activeRoomId) return;
+        await addDoc(collection(db, "messages"), { roomId: activeRoomId, sender: user.uid, text: input.value, sentAt: serverTimestamp() });
+        await setDoc(doc(db, "rooms", activeRoomId), { updatedAt: serverTimestamp() }, { merge: true });
+        input.value = '';
+    };
+
+    // --- AI CONCIERGE (STRICT INVENTORY CHECK) ---
+    document.getElementById('ask-btn').onclick = async () => {
+        const input = document.getElementById('concierge-input');
+        const box = document.getElementById('concierge-box');
+        if(!input.value.trim()) return;
+
+        let inventory = [];
+        let marketplaceContext = "";
+        const itemsSnap = await getDocs(collection(db, "market_items"));
+        itemsSnap.forEach(d => {
+            const item = { id: d.id, ...d.data() };
+            inventory.push(item);
+            marketplaceContext += `ID: ${item.id}, Item: ${item.name}, Price: $${item.price}, Desc: ${item.desc}, ImageURL: ${item.img}\n`;
+        });
+
+        const lastAiBubble = box.querySelector('.ai-bubble:last-child');
+        const lastSuggestedPrice = lastAiBubble ? lastAiBubble.innerText.match(/\$\d+/) : null;
+
+        const queryText = input.value;
+        box.innerHTML += `<div class="user-bubble">${queryText}</div>`;
+        input.value = '';
+
+        try {
+            const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                method: "POST",
+                headers: { "Authorization": `Bearer ${GROQ_KEY}`, "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    model: "llama-3.3-70b-versatile",
+                    messages: [{ 
+                        role: "system", 
+                        content: `You are the RE-ROOM Interior Design Stylist. 
+                        STRICT RULES:
+                        1. ONLY recommend items found in the INVENTORY list below.
+                        2. NEVER invent new items, names, prices, or descriptions.
+                        3. If an item is NOT in the inventory, simply say you don't have it right now.
+                        4. Recommended items MUST use the format: [IMAGE: url] **Item Name** - Price.
+                        5. ALWAYS use the exact ImageURL from the inventory for the [IMAGE: url] tag.
+                        6. For negotiation: Reply with ACTION_BID: [ITEM_ID] ONLY if the user specifically agrees to negotiate a valid inventory item.
+
+                        INVENTORY:
+                        ${marketplaceContext}` 
+                    }, { role: "user", content: queryText }]
+                })
+            });
+            
+            const data = await res.json();
+            let aiText = data.choices[0].message.content;
+
+            if (aiText.includes("ACTION_BID:")) {
+                const match = aiText.match(/ACTION_BID:\s*\[?(\w+)\]?/);
+                if (match) {
+                    const itemId = match[1];
+                    const item = inventory.find(i => i.id === itemId);
+                    if (item) {
+                        await quickBid(item.id, item.seller, item.name);
+                        
+                        const priceInUserMsg = queryText.match(/(\d+)\$|\$(\d+)/);
+                        const finalPrice = priceInUserMsg ? (priceInUserMsg[1] || priceInUserMsg[2]) : (lastSuggestedPrice ? lastSuggestedPrice[0].replace('$', '') : null);
+                        
+                        const roomId = [user.uid, item.seller, item.id].sort().join("_");
+                        const autoMsg = finalPrice 
+                            ? `How about $${finalPrice} for the ${item.name}?`
+                            : `I would like to negotiate the price for the ${item.name}.`;
+
+                        await addDoc(collection(db, "messages"), { 
+                            roomId: roomId, 
+                            sender: user.uid, 
+                            text: autoMsg, 
+                            sentAt: serverTimestamp() 
+                        });
+
+                        aiText = `Done! I've opened a negotiation for the **${item.name}** and sent your offer of **$${finalPrice || 'interest'}** to the seller in your Active Bids tab!`;
+                    }
+                }
+            }
+            
+            const formattedText = aiText.replace(/\[IMAGE:\s*(.*?)\]/g, 
+                '<img src="$1" onerror="this.src=\'https://placehold.co/400x300?text=No+Image+Available\'" class="chat-img">');
+            
+            box.innerHTML += `<div class="ai-bubble">${formattedText}</div>`;
+            box.scrollTop = box.scrollHeight;
+        } catch (e) { box.innerHTML += `<div class="ai-bubble">Stylist offline.</div>`; }
+    };
+
+    // --- SELLER TOOLS ---
+    document.getElementById('post-btn').onclick = async () => {
+        if (!user) return alert("Log in to list items!");
+        const name = document.getElementById('p-name').value;
+        const price = document.getElementById('p-price').value;
+        const desc = document.getElementById('p-desc').value;
+        const img = document.getElementById('p-img').value;
+
+        if(!name || !price || !img) return alert("Please fill in basic item details.");
+
+        await addDoc(collection(db, "market_items"), {
+            name, price, desc, img,
+            seller: user.uid,
+            createdAt: serverTimestamp()
+        });
+        switchTab('browse');
+    };
+
+    window.deleteItem = async (id) => { if(confirm("Delete item?")) await deleteDoc(doc(db, "market_items", id)); };
+</script>
+</body>
+</html>

@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RE-ROOM</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .chat-bubble { border-radius: 20px; padding: 16px; margin: 8px 0; font-size: 14px; max-width: 85%; line-height: 1.6; }
+        .ai-msg { background: white; border: 1px solid #e5e7eb; box-shadow: 0 4px 12px rgba(0,0,0,0.03); color: #1f2937; }
+        .user-msg { background: black; color: white; align-self: flex-end; }
+        
+        #chat-footer {
+            min-height: 200px; max-height: 85vh; height: 450px;
+            position: relative; background: white; border-top: 1px solid #e5e7eb;
+            display: flex; flex-direction: column;
+        }
+
+        #resizer {
+            width: 100%; height: 12px; cursor: ns-resize; position: absolute;
+            top: 0; z-index: 20; display: flex; justify-content: center; align-items: center;
+        }
+        #resizer::after { content: ""; width: 35px; height: 5px; background: #e5e7eb; border-radius: 10px; }
+
+        .ai-card { 
+            animation: slideUp 0.4s ease-out; 
+            border-radius: 20px; overflow: hidden; 
+            margin-top: 16px; border: 1px solid #f0f0f0; background: #fff;
+        }
+
+        .ai-card-img-container { width: 100%; height: 220px; background: #f8f8f8; overflow: hidden; }
+        .ai-card-img { width: 100%; height: 100%; object-fit: cover; }
+
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .bid-btn { transition: all 0.2s; border: 1px solid transparent; }
+        .bid-btn:active { transform: scale(0.95); }
+    </style>
+</head>
+<body class="bg-[#F8F9FA] h-screen flex flex-col overflow-hidden">
+
+    <nav class="p-5 bg-white border-b flex justify-between items-center z-30 shadow-sm">
+        <h1 class="text-xl font-black italic tracking-tighter uppercase">RE—ROOM</h1>
+        <div class="flex gap-2 text-[9px] font-bold uppercase">
+            <span class="bg-purple-50 text-purple-600 px-3 py-1 rounded-full border border-purple-100 uppercase tracking-widest">Live Showroom</span>
+        </div>
+    </nav>
+    <main class="flex-1 overflow-y-auto p-6 lg:px-20">
+        <h2 class="text-xs font-black uppercase tracking-widest text-gray-400 mb-6">Live Showroom Inventory</h2>
+        <div id="showroom" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            </div>
+    </main>
+
+    <footer id="chat-footer">
+        <div id="resizer"></div>
+        <div class="max-w-4xl mx-auto w-full flex flex-col h-full p-5 pt-8">
+            <div id="chat-history" class="flex-1 overflow-y-auto flex flex-col pr-2">
+                <div class="ai-msg chat-bubble"><strong>Concierge:</strong> I'm listening. Describe your room, and I'll suggest what's missing.</div>
+            </div>
+            <div class="mt-4 flex gap-3 items-center bg-gray-50 p-2 rounded-3xl border border-gray-100">
+                <input id="user-input" type="text" placeholder="Tell me what you're looking for..." class="flex-1 p-3 bg-transparent border-none outline-none text-sm">
+                <button id="send-btn" class="bg-purple-600 text-white h-11 px-6 rounded-2xl font-bold hover:bg-purple-700 transition-all">Ask AI</button>
+            </div>
+        </div>
+    </footer>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, onSnapshot, query, orderBy, doc, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = { 
+            apiKey: "AIzaSyCupX0oMBs0AjSMEoTV0UQjmz4uEftylCo",
+            authDomain: "re-room-61746.firebaseapp.com",
+            projectId: "re-room-61746",
+            storageBucket: "re-room-61746.firebasestorage.app",
+            messagingSenderId: "374435136029",
+            appId: "1:374435136029:web:ede3f9f273b61dbfaabcf4"
+        };
+        const GROQ_API_KEY = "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"; 
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // --- GLOBAL BID FUNCTION (Attached to window for HTML access) ---
+        window.placeBid = async (id, amount) => {
+            const ref = doc(db, "listings", id);
+            const snap = await getDoc(ref);
+            if(snap.exists()) {
+                const currentPrice = Number(snap.data().price) || 0;
+                await updateDoc(ref, { price: currentPrice + amount });
+            }
+        };
+
+        const showroom = document.getElementById('showroom');
+        const chatHistory = document.getElementById('chat-history');
+        const userInput = document.getElementById('user-input');
+        
+        let currentInventory = [];
+        let chatContext = [];
+
+        // --- MAIN SHOWROOM RENDER ---
+        onSnapshot(query(collection(db, "listings"), orderBy("price", "asc")), (snap) => {
+            showroom.innerHTML = ''; 
+            currentInventory = [];
+            snap.forEach(d => {
+                const data = { id: d.id, ...d.data() };
+                currentInventory.push(data);
+                
+                const div = document.createElement('div');
+                div.className = "bg-white p-5 rounded-[2.5rem] border border-gray-100 shadow-sm flex flex-col transition-all hover:shadow-lg";
+                div.innerHTML = `
+                    <div class="relative mb-4">
+                        <img src="${data.image1}" class="w-full h-52 object-cover rounded-[1.8rem]">
+                        <div class="absolute top-3 right-3 bg-black/80 backdrop-blur-md text-white px-4 py-1.5 rounded-full text-xs font-bold tracking-tighter">
+                            $${data.price}
+                        </div>
+                    </div>
+                    <div class="px-1 flex-1 flex flex-col">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="font-black text-[13px] uppercase tracking-tighter truncate w-3/4">${data.productname}</h3>
+                            <span class="text-[9px] font-black bg-purple-50 text-purple-400 px-2 py-1 rounded-lg">#${data.sellerid || 'S-00'}</span>
+                        </div>
+                        <p class="text-[11px] text-gray-400 line-clamp-2 mb-5 leading-relaxed italic">
+                            "${data.description || 'Modern curated piece.'}"
+                        </p>
+                        
+                        <div class="mt-auto grid grid-cols-2 gap-2 pt-4 border-t border-gray-50">
+                            <button onclick="window.placeBid('${data.id}', 5)" class="bid-btn bg-gray-900 text-white py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-black">
+                                Bid +$5
+                            </button>
+                            <button onclick="window.placeBid('${data.id}', 10)" class="bid-btn bg-purple-600 text-white py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-purple-700">
+                                Bid +$10
+                            </button>
+                        </div>
+                    </div>`;
+                showroom.appendChild(div);
+            });
+        });
+
+        // --- FOOTER RESIZER ---
+        const footer = document.getElementById('chat-footer');
+        let isResizing = false;
+        document.getElementById('resizer').addEventListener('mousedown', () => isResizing = true);
+        document.addEventListener('mouseup', () => isResizing = false);
+        document.addEventListener('mousemove', (e) => {
+            if (!isResizing) return;
+            const h = window.innerHeight - e.clientY;
+            if (h > 180 && h < window.innerHeight * 0.85) footer.style.height = `${h}px`;
+        });
+
+        // --- AI LOGIC ---
+        async function handleAIQuery(txt) {
+            addMessage(txt, 'user-msg');
+            chatContext.push({ role: "user", content: txt });
+            const inventoryContext = currentInventory.map(i => `- ${i.productname} ($${i.price}): ${i.description}`).join("\n");
+
+            try {
+                const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+                    method: "POST",
+                    headers: { "Authorization": `Bearer ${GROQ_API_KEY}`, "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        model: "llama-3.3-70b-versatile",
+                        messages: [
+                            { role: "system", content: `You are the RE-ROOM Concierge. Inventory: ${inventoryContext}. Rule: Wrap recommended item names in [BID:Name].` },
+                            ...chatContext.slice(-6)
+                        ]
+                    })
+                });
+                const data = await res.json();
+                const aiResponse = data.choices[0].message.content;
+                chatContext.push({ role: "assistant", content: aiResponse });
+                addMessage(aiResponse, 'ai-msg');
+            } catch (e) { console.error(e); }
+        }
+
+        function addMessage(text, type) {
+            const bubble = document.createElement('div');
+            bubble.className = `chat-bubble ${type}`;
+            if (type === 'ai-msg') {
+                const regex = /\[BID:(.*?)\]/g;
+                bubble.innerHTML = `<div>${text.replace(regex, '<strong>$1</strong>')}</div>`;
+                const matches = [...text.matchAll(regex)];
+                matches.forEach(match => {
+                    const item = currentInventory.find(i => i.productname.toLowerCase() === match[1].trim().toLowerCase());
+                    if (item) {
+                        const card = document.createElement('div');
+                        card.className = "ai-card";
+                        card.innerHTML = `
+                            <div class="ai-card-img-container"><img src="${item.image1}" class="ai-card-img"></div>
+                            <div class="p-4 bg-white">
+                                <h4 class="font-bold text-xs uppercase mb-1">${item.productname}</h4>
+                                <p class="text-[10px] text-gray-500 mb-3">${item.description}</p>
+                                <div class="flex gap-2">
+                                    <button onclick="window.placeBid('${item.id}', 5)" class="flex-1 bg-black text-white py-2 rounded-lg text-[9px] font-bold uppercase">+$5</button>
+                                    <button onclick="window.placeBid('${item.id}', 10)" class="flex-1 bg-purple-600 text-white py-2 rounded-lg text-[9px] font-bold uppercase">+$10</button>
+                                </div>
+                            </div>`;
+                        bubble.appendChild(card);
+                    }
+                });
+            } else { bubble.innerText = text; }
+            chatHistory.appendChild(bubble);
+            chatHistory.scrollTop = chatHistory.scrollHeight;
+        }
+
+        userInput.addEventListener('keypress', (e) => { if (e.key === 'Enter' && userInput.value.trim()) { handleAIQuery(userInput.value); userInput.value = ''; }});
+        document.getElementById('send-btn').onclick = () => { if(userInput.value.trim()) { handleAIQuery(userInput.value); userInput.value = ''; }};
+    </script>
+</body>
+</html>

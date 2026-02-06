@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RE-ROOM | Seller Hub</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .card-shadow { box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.05); }
+        .input-style { border: 1px solid #e5e7eb; padding: 12px; border-radius: 12px; font-size: 14px; outline: none; transition: 0.2s; width: 100%; }
+        .input-style:focus { border-color: #9333ea; box-shadow: 0 0 0 3px rgba(147, 51, 234, 0.1); }
+        .btn-primary { background: black; color: white; padding: 14px; border-radius: 14px; font-weight: 700; transition: all 0.2s; text-transform: uppercase; font-size: 12px; letter-spacing: 1px; }
+        .btn-primary:hover { background: #9333ea; transform: translateY(-1px); }
+        .required-dot { color: #9333ea; font-weight: bold; }
+    </style>
+</head>
+<body class="bg-[#F9FAFB] min-h-screen font-sans">
+
+    <nav class="p-6 bg-white border-b flex justify-between items-center sticky top-0 z-50">
+        <h1 class="text-2xl font-black italic tracking-tighter uppercase">RE—ROOM <span class="text-purple-600">Seller</span></h1>
+        <div class="flex gap-4 items-center">
+            <span class="text-[10px] font-bold bg-purple-50 text-purple-600 px-3 py-1.5 rounded-full uppercase border border-purple-100">Storefront: Active</span>
+        </div>
+    </nav>
+
+    <div class="max-w-6xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
+        
+        <div class="lg:col-span-1">
+            <div class="bg-white p-8 rounded-[2rem] border border-gray-100 card-shadow sticky top-28">
+                <h2 class="text-xl font-bold mb-6">List New Item</h2>
+                <div class="space-y-4">
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="text-[10px] font-bold uppercase text-gray-400 ml-1">Seller ID <span class="required-dot">*</span></label>
+                            <input id="p-seller" type="text" placeholder="e.g. S-01" class="input-style">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold uppercase text-gray-400 ml-1">Quantity <span class="required-dot">*</span></label>
+                            <input id="p-qty" type="number" placeholder="1" class="input-style" value="1">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold uppercase text-gray-400 ml-1">Seller Phone Number <span class="required-dot">*</span></label>
+                        <input id="p-number" type="tel" placeholder="e.g. +62812345678" class="input-style">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold uppercase text-gray-400 ml-1">Product Name <span class="required-dot">*</span></label>
+                        <input id="p-name" type="text" placeholder="e.g. Vintage Armchair" class="input-style">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold uppercase text-gray-400 ml-1">Starting Price ($) <span class="required-dot">*</span></label>
+                        <input id="p-price" type="number" placeholder="0.00" class="input-style">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold uppercase text-gray-400 ml-1">Image URL <span class="required-dot">*</span></label>
+                        <input id="p-img" type="text" placeholder="https://images.com/photo..." class="input-style">
+                    </div>
+                    <div>
+                        <label class="text-[10px] font-bold uppercase text-gray-400 ml-1">Description</label>
+                        <textarea id="p-desc" placeholder="Details about condition, material..." class="input-style h-24"></textarea>
+                    </div>
+                    <button id="list-item-btn" class="btn-primary w-full mt-2">Post to Showroom</button>
+                    <p class="text-[9px] text-gray-400 text-center uppercase font-bold tracking-widest mt-2"><span class="required-dot">*</span> Required Fields</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-2">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold">Live Inventory & Bids</h2>
+                <div id="status-tag" class="text-[10px] font-bold text-gray-400 uppercase">Syncing...</div>
+            </div>
+            
+            <div id="seller-inventory" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="col-span-full py-20 text-center text-gray-400 text-sm italic">
+                    Loading your warehouse...
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, onSnapshot, query, addDoc, doc, deleteDoc, orderBy, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        const firebaseConfig = { 
+            apiKey: "AIzaSyCupX0oMBs0AjSMEoTV0UQjmz4uEftylCo",
+            authDomain: "re-room-61746.firebaseapp.com",
+            projectId: "re-room-61746",
+            storageBucket: "re-room-61746.firebasestorage.app",
+            messagingSenderId: "374435136029",
+            appId: "1:374435136029:web:ede3f9f273b61dbfaabcf4"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        // --- ADD ITEM LOGIC ---
+        document.getElementById('list-item-btn').onclick = async () => {
+            const name = document.getElementById('p-name').value.trim();
+            const price = document.getElementById('p-price').value.trim();
+            const img = document.getElementById('p-img').value.trim();
+            const desc = document.getElementById('p-desc').value.trim();
+            const sellerid = document.getElementById('p-seller').value.trim();
+            const sellernumber = document.getElementById('p-number').value.trim();
+            const qty = document.getElementById('p-qty').value.trim();
+
+            // MANDATORY CHECK (Checks if any field is empty)
+            if(!name || !price || !img || !sellerid || !sellernumber || !qty) {
+                alert("All marked fields (*) must be filled before posting.");
+                return;
+            }
+
+            try {
+                await addDoc(collection(db, "listings"), {
+                    productname: name,
+                    price: Number(price),
+                    image1: img,
+                    description: desc,
+                    sellerid: sellerid,
+                    sellernumber: sellernumber, // Saved to DB
+                    quantity: Number(qty),
+                    createdAt: serverTimestamp()
+                });
+                
+                document.querySelectorAll('input, textarea').forEach(el => el.value = el.id === 'p-qty' ? '1' : '');
+                alert("Item listed successfully!");
+            } catch (e) {
+                console.error("Error adding document: ", e);
+            }
+        };
+
+        // --- REAL-TIME INVENTORY LISTENER ---
+        onSnapshot(query(collection(db, "listings"), orderBy("createdAt", "desc")), (snap) => {
+            const container = document.getElementById('seller-inventory');
+            document.getElementById('status-tag').innerText = "Live: " + snap.size + " Items";
+            container.innerHTML = '';
+            
+            if (snap.empty) {
+                container.innerHTML = `<div class="col-span-full py-20 text-center text-gray-400 text-sm">No active listings. Add one to start selling!</div>`;
+                return;
+            }
+
+            snap.forEach(d => {
+                const item = { id: d.id, ...d.data() };
+                const div = document.createElement('div');
+                div.className = "bg-white p-5 rounded-3xl border border-gray-100 card-shadow flex flex-col group transition-all hover:border-purple-200";
+                div.innerHTML = `
+                    <div class="relative overflow-hidden rounded-2xl mb-4 h-40">
+                        <img src="${item.image1}" class="w-full h-full object-cover">
+                        <div class="absolute top-2 left-2 bg-white/90 backdrop-blur px-2 py-1 rounded-lg text-[10px] font-bold shadow-sm">
+                            $${item.price}
+                        </div>
+                        <div class="absolute bottom-2 left-2 bg-black/70 backdrop-blur px-2 py-1 rounded-lg text-[9px] font-bold text-white uppercase tracking-tighter">
+                            Qty: ${item.quantity || 1}
+                        </div>
+                    </div>
+                    <div class="mb-4">
+                        <div class="flex justify-between items-start mb-1">
+                             <h3 class="font-bold text-sm uppercase truncate pr-2">${item.productname}</h3>
+                             <span class="text-[9px] font-bold text-purple-500 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-100 shrink-0">ID: ${item.sellerid}</span>
+                        </div>
+                        <p class="text-[11px] text-gray-500 line-height-relaxed h-8 line-clamp-2">${item.description || 'No description provided.'}</p>
+                        <p class="text-[10px] font-bold text-gray-400 mt-2 uppercase tracking-widest">Contact: ${item.sellernumber}</p>
+                    </div>
+                    <div class="mt-auto flex gap-2">
+                        <button class="accept-btn flex-1 bg-green-500 text-white py-3 rounded-xl text-[10px] font-black uppercase tracking-widest hover:bg-green-600 transition-colors" data-id="${item.id}" data-name="${item.productname}" data-price="${item.price}">
+                            Accept Bid
+                        </button>
+                        <button class="delete-btn px-4 bg-gray-100 text-gray-400 py-3 rounded-xl text-[10px] font-bold hover:bg-red-50 hover:text-red-500 transition-all" data-id="${item.id}">
+                            &times;
+                        </button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            document.querySelectorAll('.accept-btn').forEach(btn => {
+                btn.onclick = () => finalizeSale(btn.dataset.id, btn.dataset.name, btn.dataset.price);
+            });
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.onclick = () => deleteItem(btn.dataset.id);
+            });
+        });
+
+        async function finalizeSale(id, name, price) {
+            if(confirm(`Accept $${price} for "${name}"? This will remove it from the showroom.`)) {
+                await deleteDoc(doc(db, "listings", id));
+                alert("Sale Finalized!");
+            }
+        }
+
+        async function deleteItem(id) {
+            if(confirm("Permanently delete this item?")) {
+                try {
+                    await deleteDoc(doc(db, "listings", id));
+                } catch (e) {
+                    console.error("Delete failed:", e);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
